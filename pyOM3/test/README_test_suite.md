@@ -349,47 +349,52 @@ its reference once with `regression.py --update pr_ob`. The cases
     ps_warn_n2_beta     variable N^2 (rigid lid) and variable f, decompose(2)
     ps_kernel           kernel_pe_simple: kernel_balanced(2) per mode and
                         (1) for all modes, R = 3 L, untruncated, variable f
-    ps_band             band_pe_simple: band_balanced(2), with a forcing
+    ps_lanczos_filter
+                        lanczos_filter_pe_simple: lanczos_filter_balanced(2),
+                        with a forcing
                         and its derivative, dt_mode 'model', a sharp cut
-    ps_band_topo_n2     a seamount; variable N^2 with the norms modal, diag,
+    ps_lanczos_filter_topo_n2
+                        a seamount; variable N^2 with the norms modal, diag,
                         tlevel
     ps_ob               optimal_pe_simple: average, hann without friction and
                         base point, fft and kernel projection (2 iterations)
-    pr_band             band_pe_realistic: band_balanced(2),
-                        band_quality, band_fast_tendency
+    pr_lanczos_filter
+                        lanczos_filter_pe_realistic: lanczos_filter_balanced(2),
+                        lanczos_filter_quality, lanczos_filter_fast_tendency
     pr_ob               optimal_pe_realistic: average; hann without friction
     pr_window           window.py: read_raw (window of 4 blocks),
                         read_coords, window_model (rim 2), init_balance with
                         the EOS, mixed_layer_depth, wind_body_force,
-                        band_balanced(2) with that forcing, band_apply_TS,
-                        band_quality, rim_taper, emission (0.25 periods,
+                        lanczos_filter_balanced(2) with that forcing,
+                        lanczos_filter_apply_TS, lanczos_filter_quality,
+                        rim_taper, emission (0.25 periods,
                         sponge 2, edge 1)
     pr_window_explicit  the same with the split-explicit free surface
     nh_warn             warn_nh_simple: decompose(4), norm,
                         balance(3); periodic in z with slave_modes 'auto'
 
-The band cases use 60 Lanczos steps instead of 300: the test needs the code
+The Lanczos filter cases use 60 Lanczos steps instead of 300: the test needs the code
 path, not the converged filter (300 steps cost 3 minutes). An entry is
 stored as its fingerprint, the 2-norm and three products with fixed random
 vectors (`config.fingerprint`). The deviation of an entry is the change of
 these numbers divided by the largest norm of the same group of variables in
 the case (velocity u, v, w; tendencies; forcing; buoyancy b, temp, salt;
 pressure p, p_s): the higher orders and w are measured against the size of
-the flow. The skew of init_band, the check that L is skew-adjoint, is a
-round-off number (8e-17 on the periodic jets) and is compared absolutely. Tolerance 1e-10 (1e-7 for the residual of band_quality, 1e-8 for
+the flow. The skew of init_lanczos_filter, the check that L is skew-adjoint, is a
+round-off number (8e-17 on the periodic jets) and is compared absolutely. Tolerance 1e-10 (1e-7 for the residual of lanczos_filter_quality, 1e-8 for
 the fourth order of nh_simple, below).
 
 `regression.py --sensitivity` changes the initial velocity of every case by
 1e-13 and prints how far each case moves. On Nov 12 2026: the fourth order
 of nh_simple 3.5e-9 of the flow, the pe_simple Warn orders up to 1.5e-11,
-everything else below 2e-12, except the residual of band_quality (the fast
+everything else below 2e-12, except the residual of lanczos_filter_quality (the fast
 tendency of the balanced state, the Lanczos projection of a tendency
 dominated by its fast part), 2.3e-6 of the flow, compared with the tolerance
 1e-7. The fourth order of nh_simple is compared with 1e-8: p3dfft plans
 its FFTs with FFTW_MEASURE, so the algorithm and the round-off can change
 from run to run, and that order moved by 1.4e-9 in one full fast suite
 (Nov 13 2026). The same code on a Mac and on Linux differs about as much as this
-1e-13 change (Nov 12 2026: nh order 4 2.4e-9, band_quality 7e-7, the skew of
+1e-13 change (Nov 12 2026: nh order 4 2.4e-9, lanczos_filter_quality 7e-7, the skew of
 the window 2e-10), so golden.json must be written on the machine that runs
 the test: `regression.py --update` (run_fast.py passes no options). It
 rewrites golden.json, after a platform change or an intended change of the

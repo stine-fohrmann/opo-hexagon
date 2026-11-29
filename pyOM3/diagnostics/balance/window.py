@@ -1,5 +1,5 @@
 """
- A window of a pe_realistic raw snapshot (snap_raw) as a band_pe_realistic model
+ A window of a pe_realistic raw snapshot (snap_raw) as a lanczos_filter_pe_realistic model
  (Nov 2026; moved here from pe_realistic/band_window.py, the code
 unchanged): reads the blocks of the ranks, cuts the window, builds the model
  on the window's part of the grid with walls around it, the topography from
@@ -7,9 +7,9 @@ unchanged): reads the blocks of the ranks, cuts the window, builds the model
 
    snap = read_raw('raw_snap', n, window=(i0, i1, j0, j1))   # the step n, only the window's blocks
    M = window_model(snap, i0, i1, j0, j1, par)                # T cells i0 <= i < i1, j0 <= j < j1
-   M.init_balance(); M.init_band()
-   B = M.band_balanced(2)
-   u, v, temp, salt, p_s = M.band_apply_TS(B)
+   M.init_balance(); M.init_lanczos_filter()
+   B = M.lanczos_filter_balanced(2)
+   u, v, temp, salt, p_s = M.lanczos_filter_apply_TS(B)
 
  par are the model parameters of the run that the window must share with it:
  eq_of_state, rho_0, dt (the implicit free surface and the emission test),
@@ -24,7 +24,7 @@ unchanged): reads the blocks of the ranks, cuts the window, builds the model
 import os
 import numpy as np
 import pyOM3 as OM
-from pyOM3.diagnostics.balance.band import band_pe_realistic
+from pyOM3.diagnostics.balance.lanczos_filter import lanczos_filter_pe_realistic
 
 
 def read_raw(path, n, variables=('u', 'v', 'temp', 'salt', 'p_s', 'p_h'), window=None):
@@ -74,7 +74,7 @@ def read_coords(path):
     return {c: np.load(os.path.join(path, c + '.npy')) for c in ('xt', 'yt', 'zt', 'xu', 'yu', 'zu')}
 
 
-class _window(band_pe_realistic):
+class _window(lanczos_filter_pe_realistic):
 
     def set_coriolis(self, f0=None):
         lat = np.asarray(self.yt)
@@ -100,7 +100,7 @@ class _window(band_pe_realistic):
 
 def window_model(snap, i0, i1, j0, j1, par, halo_points=1, rim=0):
     """
-    the band_pe_realistic model of the window i0 <= i < i1, j0 <= j < j1 (T cell
+    the lanczos_filter_pe_realistic model of the window i0 <= i < i1, j0 <= j < j1 (T cell
     indices of the global interior) with the state of the snapshot. par: the
     parameters the window shares with the run (see the module docstring);
     nx, ny, nz, the grid and the origin are set here. The window is closed by
@@ -111,7 +111,7 @@ def window_model(snap, i0, i1, j0, j1, par, halo_points=1, rim=0):
     horizontal means in the window, multiplied by sin^2(pi/2 d/rim) with d
     the distance from the wall in cells). Without it the flow of the global
     model through the wall faces is blocked: the barotropic part becomes the
-    potential flow that band_balanced keeps, the baroclinic part a divergence
+    potential flow that lanczos_filter_balanced keeps, the baroclinic part a divergence
     of the first column with a vertical velocity of order u dz/dx there, and
     the band inverse amplifies the wall-trapped modes of the band to several
     m/s (the icon033 window of Nov 9 2026). The balanced state is meaningful
@@ -212,7 +212,7 @@ def emission(M, u, v, temp, salt, p_s, periods=4, levels=(0.8, 0.5, 0.15), forci
         h = M.halo
         al = np.zeros((M.Ny, M.Nx)); al[h:-h, h:-h] = 0.5*np.maximum(1. - (dist - 1.)/float(sponge), 0.)**2   # 1/2 at the wall (a full reset there upsets the free-surface solver), 0 from sponge cells on
         al = OM.np.asarray(al); al3 = al[None]
-        sp0 = [a.copy() if hasattr(a, 'copy') else a for a in (M.u, M.v, M.temp, M.salt, M.band_ps())]
+        sp0 = [a.copy() if hasattr(a, 'copy') else a for a in (M.u, M.v, M.temp, M.salt, M.lanczos_filter_ps())]
     f0 = M.bal_f0
     spp = int(round(2*np.pi/f0/M.dt)); every = max(spp//32, 1)
     nz = M.nz
@@ -258,7 +258,7 @@ def emission(M, u, v, temp, salt, p_s, periods=4, levels=(0.8, 0.5, 0.15), forci
 
 
 # ----------------------------------------------------------------------
-# the slow wind as the forcing term of the band method
+# the slow wind as the forcing term of the Lanczos filter method
 def era5_stress_lowpass(directory, tag, start, cycle_days, t, xt, yt, half_width_days=2.0):
     """
     the low-pass of the ERA5 turbulent surface stress at model time t on the
@@ -272,7 +272,7 @@ def era5_stress_lowpass(directory, tag, start, cycle_days, t, xt, yt, half_width
     around t, its derivative the window's derivative applied to the series
     (d/dt of the convolution), both bilinearly interpolated to the window
     as forcing_era5_native does. Only the slow part of the wind belongs in
-    the forcing term of band_balanced: the response to the rest is
+    the forcing term of lanczos_filter_balanced: the response to the rest is
     near-inertial and is a wave.
     """
     import datetime, calendar
@@ -333,6 +333,133 @@ def era5_stress_lowpass(directory, tag, start, cycle_days, t, xt, yt, half_width
     return out
 
 
+def relative_wind_stress(tx, ty, u10, v10, uo, vo, u10_min=1.0, cd_max=3.0e-3, rho_air=1.225):
+    """
+    the stress of the wind relative to the surface current as the run forms
+    it (setups/coupled_common/exp_ocean.py _relwind_core, STRESS_MODE
+    'relwind'): tau = C |u10 - u_o| (u10 - u_o) with C = C_D rho_a =
+    min(|tau_ERA5| / max(|u10|, u10_min)^2, cd_max rho_air), all fields on
+    the same points [N/m^2, m/s]
+    """
+    s10 = np.maximum(np.hypot(u10, v10), u10_min)
+    c = np.minimum(np.hypot(tx, ty)/(s10*s10), cd_max*rho_air)
+    du, dv = u10 - uo, v10 - vo
+    sd = np.hypot(du, dv)
+    return c*sd*du, c*sd*dv
+
+
+def era5_relwind_stress_lowpass(directory, tag, wind_tag, start, cycle_days, t, xt, yt, uo, vo, half_width_days=2.0,
+                                u10_min=1.0, cd_max=3.0e-3, rho_air=1.225, uo_now=None, vo_now=None):
+    """
+    as era5_stress_lowpass, but for the stress of the wind relative to the
+    surface current (relative_wind_stress, the stress of a run with
+    STRESS_MODE 'relwind'): taux, tauy, dtaux/dt, dtauy/dt on the T points
+    (xt, yt) of a window, and a dict with the check below.
+
+    The run forms the stress at every step from the ERA5 stress, the 10 m
+    wind (the files era5_<wind_tag>_YYYY-MM.nc with u10, v10, analyses at
+    their stamp) and the velocity of its top cell. Only the first two exist
+    for the hours of the window, so THE SURFACE CURRENT IS HELD FIXED: uo, vo
+    (T points of the window, m/s) is used for every hour. It should be the
+    slow current (the top cell of the zero order of the Lanczos filter method): the
+    jets and eddies hardly change within the window, and the near-inertial
+    part of the true current, which oscillates, is removed by the low-pass
+    to first order in |u_o|/|u10|. Left out are the Ekman current and the
+    change of the eddies within the window.
+
+    For every hour k of the window the stress is formed at the middle of the
+    hour, where the ERA5 stress is the record k itself (a mean over the
+    hour) and the wind the mean of the stamps k and k + 1 (the run's linear
+    interpolation in time), bilinearly interpolated to the window first, as
+    the run does. The Hann window and its derivative are those of
+    era5_stress_lowpass.
+
+    THE CHECK (uo_now, vo_now given: the top-cell velocity of the snapshot on
+    the T points): at the time t itself the stress of the run is known,
+    since its surface current is. check has, on the T points, at time t:
+      exact   the relative stress with (uo_now, vo_now), the run's stress
+      era5    the ERA5 stress (what era5_stress_lowpass low-passes)
+      fixed   the relative stress with (uo, vo)
+    each as (x, y). The fields at t follow the run's interpolation in time
+    (forcing_era5_native.get: the stress between the middles of the hours,
+    the wind between the stamps).
+    """
+    import datetime
+    from netCDF4 import Dataset
+    start = datetime.datetime.strptime(str(start).strip(), '%Y-%m-%d') if not isinstance(start, datetime.datetime) else start
+    cyc = float(cycle_days)*86400.
+    W = half_width_days*86400.
+    s = float(t)
+    k0 = int(np.floor((s - W)/3600.)); k1 = int(np.ceil((s + W)/3600.))
+    ks = np.arange(k0, k1 + 1)
+    sk = (ks + 0.5)*3600. - s                                # the middle of hour k against t
+    inside = np.abs(sk) < W
+    w = np.where(inside, np.cos(0.5*np.pi*sk/W)**2, 0.)
+    dw = np.where(inside, -np.pi/(2*W)*np.sin(np.pi*sk/W), 0.)
+    N = w.sum()
+    w = w/N; wd = -dw/N
+    files, stencil, cache = {}, {}, {}
+    def raw(tg, names, k):
+        kk = k % int(round(cyc/3600.)) if cyc else k
+        d = start + datetime.timedelta(hours=int(kk))
+        y, m = d.year, d.month
+        r = int((d - datetime.datetime(y, m, 1)).total_seconds())//3600
+        if (tg, y, m) not in files:
+            fn = os.path.join(directory, 'era5_%s_%04d-%02d.nc' % (tg, y, m))
+            f = Dataset(fn); f.set_auto_mask(False); files[(tg, y, m)] = f
+        f = files[(tg, y, m)]
+        return [np.asarray(f.variables[n][r], np.float64) for n in names], f
+    def interp(tg, a, f):
+        if tg not in stencil:                                # the two file sets may have their own grids
+            lat = np.asarray(f.variables['lat'][:], np.float64); lon = np.asarray(f.variables['lon'][:], np.float64)
+            flip = lat[0] > lat[-1]
+            lat = lat[::-1] if flip else lat
+            dlon = lon[1] - lon[0]
+            p = np.mod(np.asarray(xt) - lon[0], 360.)/dlon
+            i0 = np.floor(p).astype(int); wx = (p - i0)[None, :]
+            i0, i1 = np.mod(i0, len(lon)), np.mod(i0 + 1, len(lon))
+            yq = np.clip(np.asarray(yt), lat[0], lat[-1])
+            j0 = np.clip(np.searchsorted(lat, yq) - 1, 0, len(lat) - 2); j1 = j0 + 1
+            wy = ((yq - lat[j0])/(lat[j1] - lat[j0]))[:, None]
+            stencil[tg] = (flip, i0, i1, j0, j1, wx, wy)
+        flip, i0, i1, j0, j1, wx, wy = stencil[tg]
+        if flip:
+            a = a[::-1]
+        return ((1 - wy)*((1 - wx)*a[np.ix_(j0, i0)] + wx*a[np.ix_(j0, i1)])
+                + wy*((1 - wx)*a[np.ix_(j1, i0)] + wx*a[np.ix_(j1, i1)]))
+    def rec(tg, names, k):
+        if (tg, k) not in cache:
+            a, f = raw(tg, names, k)
+            cache[(tg, k)] = [interp(tg, x, f) for x in a]
+            for key in [key for key in cache if key[1] < k - 2]:      # only the last records are needed again
+                del cache[key]
+        return cache[(tg, k)]
+    par = dict(u10_min=u10_min, cd_max=cd_max, rho_air=rho_air)
+    out = [np.zeros((len(yt), len(xt))) for _ in range(4)]
+    for k, wk, wdk in zip(ks, w, wd):
+        if wk == 0. and wdk == 0.:
+            continue
+        ax, ay = rec(tag, ('taux', 'tauy'), k)
+        (ua, va), (ub, vb) = rec(wind_tag, ('u10', 'v10'), k), rec(wind_tag, ('u10', 'v10'), k + 1)
+        rx, ry = relative_wind_stress(ax, ay, 0.5*(ua + ub), 0.5*(va + vb), uo, vo, **par)
+        out[0] += wk*rx; out[1] += wk*ry; out[2] += wdk*rx; out[3] += wdk*ry
+    check = None
+    if uo_now is not None:
+        cache.clear()
+        hh = s/3600.
+        p = hh - 0.5; ka = int(np.floor(p)); wa = p - ka           # the stress: between the middles of the hours
+        a, b = rec(tag, ('taux', 'tauy'), ka), rec(tag, ('taux', 'tauy'), ka + 1)
+        ex, ey = (1 - wa)*a[0] + wa*b[0], (1 - wa)*a[1] + wa*b[1]
+        kb = int(np.floor(hh)); wb = hh - kb                       # the wind: between the stamps
+        a, b = rec(wind_tag, ('u10', 'v10'), kb), rec(wind_tag, ('u10', 'v10'), kb + 1)
+        u10, v10 = (1 - wb)*a[0] + wb*b[0], (1 - wb)*a[1] + wb*b[1]
+        check = dict(exact=relative_wind_stress(ex, ey, u10, v10, uo_now, vo_now, **par), era5=(ex, ey),
+                     fixed=relative_wind_stress(ex, ey, u10, v10, uo, vo, **par))
+    for f in files.values():
+        f.close()
+    return out[0], out[1], out[2], out[3], check
+
+
 def mixed_layer_depth(M, drho=0.03, zref=10.):
     """
     the mixed layer depth of every column of the model state (interior,
@@ -375,7 +502,7 @@ def mixed_layer_depth(M, drho=0.03, zref=10.):
 def wind_body_force(M, taux, tauy, hml):
     """
     the wind stress (N/m^2, T points of the window interior) spread over the
-    mixed layer of depth hml (m) as the body force of the band method:
+    mixed layer of depth hml (m) as the body force of the Lanczos filter method:
     (Fu, Fv, Fb) interior tendencies, Fu = tau_x/(rho_0 hml) in the cells of
     the mixed layer (the part of the cell inside it), averaged from the T
     points to the U and V points as the model does with the stress

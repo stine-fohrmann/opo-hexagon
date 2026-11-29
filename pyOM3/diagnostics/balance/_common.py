@@ -8,7 +8,7 @@ pyOM3/diagnostics/balance):
   _stratified   pe_simple: the background stratification and Coriolis
                 parameter, the vertical modes, the model state (u, v, b, p)
                 and a model run without forcing, used by warn_pe_simple
-                (kernel_pe_simple) and band_pe_simple
+                (kernel_pe_simple) and lanczos_filter_pe_simple
 """
 import numpy                 as np
 import pyOM3                 as OM

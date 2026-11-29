@@ -1,6 +1,6 @@
 """
 balance family: the balance diagnostics of pe_simple, pe_realistic and
-nh_simple (Warn et al., kernel, band, optimal balance, the band window of a
+nh_simple (Warn et al., kernel, Lanczos filter, optimal balance, the window of a
 raw snapshot). Small cases for the regression test 24 (regression.py,
 README_test_suite.md), which records the output of every method on the
 current code, so that the reorganisation into pyOM3/diagnostics can be
@@ -11,7 +11,7 @@ checked to round-off.
                              32 x 32 x 6), periodic, buoyancy as tracer.
                              Options: free_surface, beta (variable f),
                              n2 (variable N^2), seamount (topography for the
-                             band method)
+                             Lanczos filter method)
   pr_model(bases)            pe_realistic, the same jets on a uniform
                              Cartesian periodic grid, buoyancy as tracer
   nh_model(**opt)            nh_simple, the jets of jets_balance_nh1

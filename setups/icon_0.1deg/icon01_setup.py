@@ -459,7 +459,7 @@ AVERAGE_TRACER_FLUX = os.environ.get('EXP_AVERAGE_TRACER_FLUX', '0') not in ('0'
 # switches EXP_PARTICLES, EXP_PARTICLE_BOX / _STRIDE / _DEPTHS, EXP_MOORING_BOX
 # / _STRIDE / _DEPTHS (fixed points), EXP_PARTICLE_FILE, EXP_PARTICLE_OUT_STEPS
 # (exp_common.particle_env). For the Lagrangian frequency analysis (draft1)
-# against the band method; run_particles_gpu.sh has the North Atlantic set.
+# against the Lanczos filter method; run_particles_gpu.sh has the North Atlantic set.
 # ---------------------------------------------------------------------------
 globals().update(particle_env())
 

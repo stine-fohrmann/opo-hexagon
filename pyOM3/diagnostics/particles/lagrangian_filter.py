@@ -22,7 +22,7 @@ filter at fixed positions, the Eulerian filter of the draft.
                          sosfiltfilt)
       --cut=0.9          the cut-off in units of |f|
       --tmid=S           the evaluation time [s, model time as in the files];
-                         default the middle record (index N//2). For the band
+                         default the middle record (index N//2). For the Lanczos filter
                          comparison it must be the snapshot's time: for the icon01
                          particle run (run_particles_gpu.sh, 62 days) the middle
                          of the records of both segments is day 31 = 2678400 s,

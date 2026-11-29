@@ -13,7 +13,7 @@
 #SBATCH --error=log_part_%j.out
 
 # icon_0.1deg with LAGRANGIAN PARTICLES in the North Atlantic, for the
-# Lagrangian frequency analysis of draft1 against the band method on the
+# Lagrangian frequency analysis of draft1 against the Lanczos filter method on the
 # window 40-25 W, 35-45 N. run_gpu.sh in everything that is not about the
 # particles (the same physics, forcing, offsets and shard layout), as a
 # BRANCH from the end of year 9 of icon01_spinup.
@@ -21,7 +21,7 @@
 #   record   80 inertial periods at 40 N (f = 9.37e-5 1/s, 18.6 h): 62 days,
 #            a record every 6 ocean steps (864 s; 6 divides the snapshot
 #            interval in steps, so the snapshots are record steps)
-#   snapshot day 0 and day 31 (the middle of the record, for the band method)
+#   snapshot day 0 and day 31 (the middle of the record, for the Lanczos filter method)
 #   seeds    every T point of 45-20 W, 30-50 N at 50, 200, 500, 1000, 2000 m
 #            (the window and a margin for 31 days of drift), about 330 000
 #            moving particles; fixed points every second T point of the

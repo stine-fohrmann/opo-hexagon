@@ -18,16 +18,16 @@ pure move reproduces them exactly, a refactoring must do so to round-off.
 The deviation of an entry is max(|dl|, |dr_i|)/L, dl and dr_i the changes of
 the norm l and of the three products r_i, and L the largest reference norm
 in the case of the entry's group of variables (velocity u, v, w and the
-velocity residual of band_quality; momentum tendencies du, dv; momentum
+velocity residual of lanczos_filter_quality; momentum tendencies du, dv; momentum
 forcing Fu, Fv; buoyancy b, temp, salt; pressure p, p_s; any other name its
 own group): the higher orders and w are measured against the size of the
 flow, not against their own size. One line per case: the largest deviation
 of its entries relative to their tolerance (1e-10; 1e-7 for the residual of
-band_quality, see TOL_QUALITY; 1e-8 for the fourth order of nh_simple, see
+lanczos_filter_quality, see TOL_QUALITY; 1e-8 for the fourth order of nh_simple, see
 TOL_NH4). --sensitivity with 1e-13 moved the cases by
 at most 4e-9 of the flow (the fourth order of nh_simple) and the
-band_quality residual by 2e-6 (Nov 12 2026). The same code on a Mac and on
-Linux differs about as much (nh order 4 2.4e-9, band_quality 7e-7, the skew
+lanczos_filter_quality residual by 2e-6 (Nov 12 2026). The same code on a Mac and on
+Linux differs about as much (nh order 4 2.4e-9, lanczos_filter_quality 7e-7, the skew
 of the window 2e-10), so golden.json is written with --update on the machine
 that runs the test.
 """
@@ -38,7 +38,7 @@ from config import (ps_model, pr_model, nh_model, pr_snapshot, fingerprint, quie
                     N0, NX, NY, NZ)
 GOLD = os.path.join(HERE, 'golden.json')
 TOL = 1e-10
-# the residual of band_quality, the fast tendency of a balanced state, is the
+# the residual of lanczos_filter_quality, the fast tendency of a balanced state, is the
 # Lanczos projection of a tendency dominated by its fast part: a 1e-13 change
 # of the input moves it by 2e-6 of the flow (--sensitivity, Nov 12 2026),
 # Mac against Linux by 7e-7, jax against numpy by 1.4e-6 (the slow
@@ -159,7 +159,7 @@ def case_ps_kernel():
 
 
 # ----------------------------------------------------------------------
-# pe_simple, band (band_pe_simple). 60 Lanczos steps instead of 300: the
+# pe_simple, Lanczos filter (lanczos_filter_pe_simple). 60 Lanczos steps instead of 300: the
 # regression needs the code path, not the converged filter (300 steps: 3 min)
 ML = 60
 def _forcing(m):
@@ -169,40 +169,40 @@ def _forcing(m):
     return (Fu, 0.*Fu, 0.*Fu), (1e-5*Fu, 0.*Fu, 0.*Fu)
 
 
-def case_ps_band():
-    from pyOM3.diagnostics.balance.band import band_pe_simple
+def case_ps_lanczos_filter():
+    from pyOM3.diagnostics.balance.lanczos_filter import lanczos_filter_pe_simple
     out = {}
-    m = ps_model((band_pe_simple,))
+    m = ps_model((lanczos_filter_pe_simple,))
     with quiet():
         m.init_balance(N0)
-        m.init_band(m_lanczos=ML)
-        out['skew'] = m.band_skew
-        _fields(m, out, 'band2', m.band_balanced(2), NAMES6)
-        out['band2/its'] = float(m.band_its)
+        m.init_lanczos_filter(m_lanczos=ML)
+        out['skew'] = m.lanczos_filter_skew
+        _fields(m, out, 'lanczos_filter2', m.lanczos_filter_balanced(2), NAMES6)
+        out['lanczos_filter2/its'] = float(m.lanczos_filter_its)
         F, Fd = _forcing(m)
-        _fields(m, out, 'band2_forced', m.band_balanced(2, forcing=F, forcing_dot=Fd), NAMES6)
-        m.init_band(dt_mode='model', om_cut=0.6, om_width=0.2, m_lanczos=ML)
-        _fields(m, out, 'band2_model', m.band_balanced(2), NAMES6)
-        m.init_band(om_width=0., m_lanczos=ML, check=False)
-        _fields(m, out, 'band1_sharp', m.band_balanced(1), NAMES6)
+        _fields(m, out, 'lanczos_filter2_forced', m.lanczos_filter_balanced(2, forcing=F, forcing_dot=Fd), NAMES6)
+        m.init_lanczos_filter(dt_mode='model', om_cut=0.6, om_width=0.2, m_lanczos=ML)
+        _fields(m, out, 'lanczos_filter2_model', m.lanczos_filter_balanced(2), NAMES6)
+        m.init_lanczos_filter(om_width=0., m_lanczos=ML, check=False)
+        _fields(m, out, 'lanczos_filter1_sharp', m.lanczos_filter_balanced(1), NAMES6)
     return out
 
 
-def case_ps_band_topo_n2():
-    from pyOM3.diagnostics.balance.band import band_pe_simple
+def case_ps_lanczos_filter_topo_n2():
+    from pyOM3.diagnostics.balance.lanczos_filter import lanczos_filter_pe_simple
     out = {}
-    m = ps_model((band_pe_simple,), seamount=True)
+    m = ps_model((lanczos_filter_pe_simple,), seamount=True)
     with quiet():
         m.init_balance(N0)
-        m.init_band(m_lanczos=ML)
-        out['seamount/skew'] = m.band_skew
-        _fields(m, out, 'seamount2', m.band_balanced(2), NAMES6)
-    m = ps_model((band_pe_simple,), n2=True)
+        m.init_lanczos_filter(m_lanczos=ML)
+        out['seamount/skew'] = m.lanczos_filter_skew
+        _fields(m, out, 'seamount2', m.lanczos_filter_balanced(2), NAMES6)
+    m = ps_model((lanczos_filter_pe_simple,), n2=True)
     with quiet():
         m.init_balance(m.case_N0)
         for norm in ('modal', 'diag', 'tlevel'):
-            m.init_band(n2_norm=norm, m_lanczos=ML)
-            _fields(m, out, 'n2_%s' % norm, m.band_balanced(2), NAMES6)
+            m.init_lanczos_filter(n2_norm=norm, m_lanczos=ML)
+            _fields(m, out, 'n2_%s' % norm, m.lanczos_filter_balanced(2), NAMES6)
     return out
 
 
@@ -232,25 +232,25 @@ def case_ps_ob():
 
 
 # ----------------------------------------------------------------------
-# pe_realistic: band and optimal balance on the Cartesian jets
-def case_pr_band():
-    from pyOM3.diagnostics.balance.band import band_pe_realistic
+# pe_realistic: Lanczos filter and optimal balance on the Cartesian jets
+def case_pr_lanczos_filter():
+    from pyOM3.diagnostics.balance.lanczos_filter import lanczos_filter_pe_realistic
     out = {}
-    m = pr_model((band_pe_realistic,))
+    m = pr_model((lanczos_filter_pe_realistic,))
     with quiet():
         m.init_balance()
-        m.init_band(m_lanczos=ML)
-        out['skew'] = m.band_skew
-        B = m.band_balanced(2)
-        _fields(m, out, 'band2', B, NAMES6)
-        q = m.band_quality(B)
+        m.init_lanczos_filter(m_lanczos=ML)
+        out['skew'] = m.lanczos_filter_skew
+        B = m.lanczos_filter_balanced(2)
+        _fields(m, out, 'lanczos_filter2', B, NAMES6)
+        q = m.lanczos_filter_quality(B)
         # the residual is kept in m/s, measured against the flow (the ratio
-        # 'fast' of band_quality is a small residual over its own size:
+        # 'fast' of lanczos_filter_quality is a small residual over its own size:
         # 5e-5 under --sensitivity)
         out['quality/fast_abs'] = q['fast_abs']
         out['quality/field'], out['quality/field_state'] = q['field'], q['field_state']
         u, v, b = m.model_state()[:3]
-        _fields(m, out, 'fast_tendency', m.band_fast_tendency(u, v, b), ('du', 'dv', 'db'))
+        _fields(m, out, 'fast_tendency', m.lanczos_filter_fast_tendency(u, v, b), ('du', 'dv', 'db'))
     return out
 
 
@@ -292,8 +292,8 @@ def _window_case(explicit):
             out['kbot'] = np.asarray(M.win_kbot, dtype='f8')
             M.init_balance()
             out['N2w'] = M.bal_N2w
-            M.init_band(m_lanczos=ML)
-            out['skew'] = M.band_skew
+            M.init_lanczos_filter(m_lanczos=ML)
+            out['skew'] = M.lanczos_filter_skew
             hml = BW.mixed_layer_depth(M)
             out['hml'] = hml
             h = M.halo
@@ -302,15 +302,15 @@ def _window_case(explicit):
             tauy = 0.02*np.sin(np.deg2rad(2*xt))[None]*np.ones(len(yt))[:, None]
             F = BW.wind_body_force(M, taux, tauy, hml)
             _fields(M, out, 'forcing', F, ('Fu', 'Fv', 'Fb'))
-            B = M.band_balanced(2, forcing=F)
-            _fields(M, out, 'band2', B, NAMES6)
-            for k, a in zip(('u', 'v', 'temp', 'salt', 'p_s'), M.band_apply_TS(B)):
+            B = M.lanczos_filter_balanced(2, forcing=F)
+            _fields(M, out, 'lanczos_filter2', B, NAMES6)
+            for k, a in zip(('u', 'v', 'temp', 'salt', 'p_s'), M.lanczos_filter_apply_TS(B)):
                 a = np.asarray(a)
                 out['TS/%s' % k] = (I(M, a) if a.shape[-1] == M.Nx else a) if a.ndim == 3 else \
                                    (I2(M, a) if a.shape[-1] == M.Nx else a)
-            q = M.band_quality(B, forcing=F)
+            q = M.lanczos_filter_quality(B, forcing=F)
             out['quality/fast_abs'], out['quality/field'] = q['fast_abs'], q['field']
-            u, v, t, s, ps = [I(M, a) for a in (M.u, M.v, M.temp, M.salt)] + [I2(M, M.band_ps())]
+            u, v, t, s, ps = [I(M, a) for a in (M.u, M.v, M.temp, M.salt)] + [I2(M, M.lanczos_filter_ps())]
             r = BW.rim_taper(I(M, M.maskT) > 0, u, v, t, s, ps, 3)
             for k, a in zip(('u', 'v', 'temp', 'salt', 'p_s'), r):
                 out['rim3/%s' % k] = a
@@ -392,7 +392,7 @@ def deviation(new, ref, case=None):
     scale = {}
     for k, f in ref.items():
         scale[_group(k)] = max(scale.get(_group(k), 0.), f[0])
-    # band_skew, the check of init_band that L is skew-adjoint, is a
+    # lanczos_filter_skew, the check of init_lanczos_filter that L is skew-adjoint, is a
     # dimensionless number at round-off level (8e-17 on the periodic jets):
     # its own size is no scale, it is compared absolutely
     scale['skew'] = 1.

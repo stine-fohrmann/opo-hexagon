@@ -6,7 +6,7 @@ warn_sw_simple is documented at the class, at the end of the file). Moved here f
 pe_simple/diag_balance.py and nh_simple/diag_balance.py (Nov 2026). The
 background stratification, the vertical modes, the model state and the model
 run of warn_pe_simple are in _stratified of _common.py (shared with
-band_pe_simple). The two families stay separate: nh_simple is scaled (Ro in
+lanczos_filter_pe_simple). The two families stay separate: nh_simple is scaled (Ro in
 the fields of the orders) and has no beta term, pe_simple is dimensional
 with the beta term and two forms of the time derivative of f1.
 
