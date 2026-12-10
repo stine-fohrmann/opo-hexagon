@@ -1,0 +1,15 @@
+*.aux
+*.cdf
+*.log
+*.mod
+*.nc
+*.o
+*.out
+*.so
+*.synctex.gz
+*.toc
+*.zarr/
+.DS_Store
+._*
+.ipynb_checkpoints/
+__pycache__/
