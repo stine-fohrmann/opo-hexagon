@@ -17,7 +17,7 @@ from pyOM3.pe_realistic.snapshot import snap_nc4
 from pyOM3.pe_realistic.tke import tke
 from pyOM3.density import linear_eq_of_state_drhodT
 
-filename = 'acc1_coarse.cdf'
+filename = 'acc1_coarse_notopo1.cdf'
 
 hres   = 0.5           # horizontal resolution factor, 1 = 20 km
 vres   = 1.0           # vertical resolution factor, 1 = 50 m
@@ -46,7 +46,7 @@ t_rest     = 30*86400.  # 30 days in seconds
 runlen     = 1*365*86400. # 1 year in seconds
 
 # snapshot interval (how often to save data)
-snapint    = 3*86400.
+snapint    = 3*86400.  # 10 days in seconds
 
 # domain decomposition
 # Run with `mpirun -np N` and larger values for parallelism.
@@ -87,7 +87,12 @@ class acc1_coarse(tke, snap_nc4):
         # Define bottom depth k_bot
         kbot = np.ones((self.Ny, self.Nx))
         kbot[(Y > Ly/2) & ((X > 0.75*Lx) | (X < 0.25*Lx))] = 0
-
+        self.kbot = OM.np.asarray(kbot)
+    
+    def set_flat_topography(self):
+        X, Y = np.meshgrid(self.xt, self.yt)
+        # Define bottom depth k_bot
+        kbot = np.ones((self.Ny, self.Nx))
         self.kbot = OM.np.asarray(kbot)
 
     def set_initial_conditions(self):
@@ -112,7 +117,7 @@ class acc1_coarse(tke, snap_nc4):
 
 M = acc1_coarse(par, n_pes_x=n_pes_x, n_pes_y=n_pes_y)
 M.set_coriolis()
-M.set_topography()
+M.set_flat_topography()
 if not os.path.exists('data'):
     os.makedirs('data')
 M.prepare_for_run(snap_file_name=f'data/{filename}', show_each_time_step=False)
